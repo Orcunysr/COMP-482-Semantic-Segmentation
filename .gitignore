@@ -1,0 +1,10 @@
+.venv/
+__pycache__/
+.ipynb_checkpoints/
+.DS_Store
+
+# Data and model weights (weights are shared through Google Drive)
+data/
+checkpoints/
+*.pt
+*.pth
