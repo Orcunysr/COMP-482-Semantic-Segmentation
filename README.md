@@ -9,7 +9,8 @@ the quality of segmentation masks, especially at object boundaries?
 
 ## Status
 
-Project setup. No models have been trained yet, so there are no results to report.
+Training, evaluation and analysis code is written and checked on synthetic data.
+No models have been trained yet, so there are no results to report.
 
 ## Dataset
 
@@ -30,17 +31,22 @@ Project setup. No models have been trained yet, so there are no results to repor
 | DeepLabV3-ResNet50 | CE + Dice | 1 |
 | U-Net, written from scratch | CE only, Dice only | 2 |
 | U-Net, randomly initialized ResNet-34 encoder | CE + Dice | 1 |
+| U-Net, written from scratch | boundary-weighted CE + Dice | 3 seeds |
+| U-Net, ImageNet-pretrained ResNet-34 encoder | boundary-weighted CE + Dice | 3 seeds |
 
 Also planned:
 
 - one classical method (GrabCut) on the same test images
 - one extension: test-time augmentation and CRF post-processing
-- one experiment of our own design (hypothesis to be added)
+- our own hypothesis: a boundary-weighted loss (cross-entropy of pixels within 3 px
+  of the pet edge counts 5x) improves boundary IoU more for the U-Net trained from
+  scratch than for the U-Net with a pretrained encoder
 
 ## Metrics
 
 - Mean IoU, per-class IoU, Dice coefficient and pixel accuracy
-- Boundary IoU or boundary F-score, in a band of a few pixels around object edges
+- Boundary IoU (Cheng et al., 2021) in a 3-pixel band inside the pet outline, also
+  plotted against the band width
 - Number of parameters, training time and inference time per image
 
 ## Setup
@@ -60,4 +66,6 @@ pip install -r requirements.txt
 - Chen et al., *Rethinking Atrous Convolution for Semantic Image Segmentation* (DeepLabV3), 2017
 - He et al., *Deep Residual Learning for Image Recognition*, 2016
 - Parkhi et al., *Cats and Dogs*, 2012 (Oxford-IIIT Pet)
+- Cheng et al., *Boundary IoU: Improving Object-Centric Image Segmentation Evaluation*, 2021
+- Rother et al., *GrabCut: Interactive Foreground Extraction using Iterated Graph Cuts*, 2004
 - [segmentation_models_pytorch](https://github.com/qubvel-org/segmentation_models.pytorch)
