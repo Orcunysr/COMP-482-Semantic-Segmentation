@@ -1,5 +1,7 @@
 import csv
 import os
+import time
+
 import torch
 from torch.utils.data import DataLoader, Subset
 
@@ -17,17 +19,25 @@ def get_device():
     return "cpu"
 
 
-def train_one_epoch(model, loader, loss_fn, optimizer, device):
+def train_one_epoch(model, loader, loss_fn, optimizer, device, scaler=None):
     model.train()
     total_loss = 0
 
     for image, mask in loader:
         image, mask = image.to(device), mask.to(device)
-        logits = model(image)
-        loss = loss_fn(logits, mask)
+        # mixed precision: faster on the Colab GPU, off on other devices
+        with torch.autocast("cuda", enabled=(device == "cuda")):
+            logits = model(image)
+        loss = loss_fn(logits.float(), mask)
+
         optimizer.zero_grad()
-        loss.backward()
-        optimizer.step()
+        if scaler is None:
+            loss.backward()
+            optimizer.step()
+        else:
+            scaler.scale(loss).backward()
+            scaler.step(optimizer)
+            scaler.update()
         total_loss += loss.item()
 
     return total_loss / len(loader)
@@ -41,8 +51,9 @@ def evaluate(model, loader, loss_fn, device):
     with torch.no_grad():
         for image, mask in loader:
             image, mask = image.to(device), mask.to(device)
-            logits = model(image)
-            loss = loss_fn(logits, mask)
+            with torch.autocast("cuda", enabled=(device == "cuda")):
+                logits = model(image)
+            loss = loss_fn(logits.float(), mask)
             total_loss += loss.item()
             pred = logits.argmax(dim=1)
             cm += confusion_matrix(pred.cpu(), mask.cpu())
@@ -52,33 +63,58 @@ def evaluate(model, loader, loss_fn, device):
 
 def fit(name, model, loss_fn, train_loader, val_loader, epochs, device, lr=1e-3):
     optimizer = torch.optim.Adam(model.parameters(), lr=lr)
+    scaler = torch.amp.GradScaler("cuda", enabled=(device == "cuda"))
+    start_epoch = 1
     best_miou = 0.0
+    history = []
 
     os.makedirs("checkpoints", exist_ok=True)
     os.makedirs("logs", exist_ok=True)
-    log_path = os.path.join("logs", f"{name}.csv")
-    ckpt_path = os.path.join("checkpoints", f"{name}_best.pt")
+    log_path = f"logs/{name}.csv"
+    best_path = f"checkpoints/{name}_best.pt"
+    last_path = f"checkpoints/{name}_last.pt"
 
-    with open(log_path, mode="w", newline="") as f:
-        writer = csv.writer(f)
-        writer.writerow(["epoch", "train_loss", "val_loss", "val_miou"])
+    # continue from the last epoch if this run was interrupted
+    if os.path.exists(last_path):
+        state = torch.load(last_path, map_location=device)
+        model.load_state_dict(state["model"])
+        optimizer.load_state_dict(state["optimizer"])
+        scaler.load_state_dict(state["scaler"])
+        start_epoch = state["epoch"] + 1
+        best_miou = state["best_miou"]
+        history = state["history"]
+        print(f"[{name}] {state['epoch']} epochs already done")
 
-        for epoch in range(1, epochs + 1):
-            train_loss = train_one_epoch(model, train_loader, loss_fn, optimizer, device)
-            val_loss, val_metrics = evaluate(model, val_loader, loss_fn, device)
-            val_miou = val_metrics["miou"].item()
+    for epoch in range(start_epoch, epochs + 1):
+        start = time.time()
+        train_loss = train_one_epoch(model, train_loader, loss_fn, optimizer, device, scaler)
+        val_loss, val_metrics = evaluate(model, val_loader, loss_fn, device)
+        val_miou = val_metrics["miou"].item()
+        seconds = time.time() - start
+        history.append([epoch, train_loss, val_loss, val_miou, seconds])
 
-            writer.writerow([epoch, train_loss, val_loss, val_miou])
-            f.flush()
+        if val_miou > best_miou:
+            best_miou = val_miou
+            torch.save(model.state_dict(), best_path)
 
-            if val_miou > best_miou:
-                best_miou = val_miou
-                torch.save(model.state_dict(), ckpt_path)
+        torch.save({
+            "model": model.state_dict(),
+            "optimizer": optimizer.state_dict(),
+            "scaler": scaler.state_dict(),
+            "epoch": epoch,
+            "best_miou": best_miou,
+            "history": history,
+        }, last_path)
 
-            print(
-                f"[{name}] epoch {epoch}/{epochs} | "
-                f"train_loss: {train_loss:.4f} | val_loss: {val_loss:.4f} | val_mIoU: {val_miou:.4f}"
-            )
+        with open(log_path, "w", newline="") as f:
+            writer = csv.writer(f)
+            writer.writerow(["epoch", "train_loss", "val_loss", "val_miou", "seconds"])
+            writer.writerows(history)
+
+        print(
+            f"[{name}] epoch {epoch}/{epochs} | train_loss: {train_loss:.4f} | "
+            f"val_loss: {val_loss:.4f} | val_mIoU: {val_miou:.4f} | {seconds:.0f} s"
+        )
 
     return best_miou
 
