@@ -12,15 +12,15 @@ fig, axes = plt.subplots(6, 3, figsize=(9, 18))
 for i in range(6):
     image, mask = train[i]
 
-    # 1. Normalize işlemini geri al ve [0, 1] aralığına kırp
+    # 1. Undo normalization
     img = (image * std + mean).clamp(0, 1)
 
-    # 2. (C, H, W) -> (H, W, C) boyut sırasına çevir ve NumPy'a aktar
+    # 2. (C, H, W) -> (H, W, C)
     img_np = img.permute(1, 2, 0).numpy()
 
     mask_np = mask.numpy()
 
-    # 3. axes[i, 0]: Orijinal görüntü
+    # 3. axes[i, 0]: original image
     axes[i, 0].imshow(img_np)
     axes[i, 0].set_title(f"Image {i}")
     axes[i, 0].axis("off")
@@ -30,7 +30,7 @@ for i in range(6):
     axes[i, 1].set_title(f"Mask {i}")
     axes[i, 1].axis("off")
 
-    # 5. axes[i, 2]: Görüntü + üstüne maske (alpha=0.4)
+    # 5. axes[i, 2]: image + mask (alpha=0.4)
     axes[i, 2].imshow(img_np)
     axes[i, 2].imshow(mask_np, vmin=0, vmax=2, alpha=0.4)
     axes[i, 2].set_title(f"Overlay {i}")
