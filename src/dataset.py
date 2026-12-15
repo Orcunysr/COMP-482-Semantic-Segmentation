@@ -20,7 +20,8 @@ class PetDataset(Dataset):
     Mask classes: 0 = pet, 1 = background, 2 = boundary
     """
 
-    def __init__(self, split, root="data"):
+    def __init__(self, split, root="data", augment=False):
+        self.augment = augment
         self.data = OxfordIIITPet(root, split=split, target_types="segmentation", download=True)
 
     def __len__(self):
@@ -34,6 +35,13 @@ class PetDataset(Dataset):
         # nearest keeps the labels as whole classes, bilinear would mix them
         mask = F.resize(mask, size, interpolation=InterpolationMode.NEAREST)
 
+        if self.augment:
+            # flip the image and the mask together, so they still match
+            if torch.rand(1) < 0.5:
+                image, mask = F.hflip(image), F.hflip(mask)
+            # brightness only changes the image
+            image = F.adjust_brightness(image, float(torch.empty(1).uniform_(0.8, 1.2)))
+
         image = F.normalize(F.to_tensor(image), MEAN, STD)
         mask = torch.from_numpy(np.array(mask)).long() - 1  # 1,2,3 -> 0,1,2
         return image, mask
@@ -41,11 +49,14 @@ class PetDataset(Dataset):
 
 def get_datasets(root="data"):
     """Returns the train, validation and test datasets."""
+    # same images, but only the training set is augmented
     trainval = PetDataset("trainval", root)
+    trainval_augmented = PetDataset("trainval", root, augment=True)
+
     generator = torch.Generator().manual_seed(SPLIT_SEED)
     order = torch.randperm(len(trainval), generator=generator).tolist()
 
     val = Subset(trainval, order[:VAL_SIZE])
-    train = Subset(trainval, order[VAL_SIZE:])
+    train = Subset(trainval_augmented, order[VAL_SIZE:])
     test = PetDataset("test", root)
     return train, val, test
