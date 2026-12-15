@@ -16,13 +16,9 @@ for i in range(6):
     img = (image * std + mean).clamp(0, 1)
 
     # 2. (C, H, W) -> (H, W, C) boyut sırasına çevir ve NumPy'a aktar
-    img_np = img.permute(1, 2, 0).detach().cpu().numpy()
+    img_np = img.permute(1, 2, 0).numpy()
 
-    # Maske tek kanallı (H, W) veya (1, H, W) gelebilir; 2D yapalım
-    if isinstance(mask, torch.Tensor):
-        mask_np = mask.squeeze().detach().cpu().numpy()
-    else:
-        mask_np = mask.squeeze()
+    mask_np = mask.numpy()
 
     # 3. axes[i, 0]: Orijinal görüntü
     axes[i, 0].imshow(img_np)
