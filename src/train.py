@@ -1,3 +1,5 @@
+import csv
+import os
 import torch
 from torch.utils.data import DataLoader, Subset
 
@@ -46,6 +48,39 @@ def evaluate(model, loader, loss_fn, device):
             cm += confusion_matrix(pred.cpu(), mask.cpu())
 
     return total_loss / len(loader), compute_metrics(cm)
+
+
+def fit(name, model, loss_fn, train_loader, val_loader, epochs, device, lr=1e-3):
+    optimizer = torch.optim.Adam(model.parameters(), lr=lr)
+    best_miou = 0.0
+
+    os.makedirs("checkpoints", exist_ok=True)
+    os.makedirs("logs", exist_ok=True)
+    log_path = os.path.join("logs", f"{name}.csv")
+    ckpt_path = os.path.join("checkpoints", f"{name}_best.pt")
+
+    with open(log_path, mode="w", newline="") as f:
+        writer = csv.writer(f)
+        writer.writerow(["epoch", "train_loss", "val_loss", "val_miou"])
+
+        for epoch in range(1, epochs + 1):
+            train_loss = train_one_epoch(model, train_loader, loss_fn, optimizer, device)
+            val_loss, val_metrics = evaluate(model, val_loader, loss_fn, device)
+            val_miou = val_metrics["miou"].item()
+
+            writer.writerow([epoch, train_loss, val_loss, val_miou])
+            f.flush()
+
+            if val_miou > best_miou:
+                best_miou = val_miou
+                torch.save(model.state_dict(), ckpt_path)
+
+            print(
+                f"[{name}] epoch {epoch}/{epochs} | "
+                f"train_loss: {train_loss:.4f} | val_loss: {val_loss:.4f} | val_mIoU: {val_miou:.4f}"
+            )
+
+    return best_miou
 
 
 if __name__ == "__main__":
