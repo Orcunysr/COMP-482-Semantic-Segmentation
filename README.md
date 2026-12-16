@@ -37,7 +37,8 @@ No models have been trained yet, so there are no results to report.
 Also planned:
 
 - one classical method (GrabCut) on the same test images
-- one extension: test-time augmentation and CRF post-processing
+- one extension: flip test-time augmentation and a CRF, written by us (`src/crf.py`),
+  with its settings chosen on the validation set
 - our own hypothesis: a boundary-weighted loss (cross-entropy of pixels within 3 px
   of the pet edge counts 5x) improves boundary IoU more for the U-Net trained from
   scratch than for the U-Net with a pretrained encoder
@@ -47,6 +48,10 @@ Also planned:
 - Mean IoU, per-class IoU, Dice coefficient and pixel accuracy
 - Boundary IoU (Cheng et al., 2021) in a 3-pixel band inside the pet outline, also
   plotted against the band width
+- Foreground IoU with and without the trimap boundary band. GrabCut has no boundary
+  class, so the version without the band is the fairer comparison
+- Failure cases: scores by species, pet size, thin parts and image border
+  (`src/failures.py`), plus examples picked by hand
 - Number of parameters, training time and inference time per image
 
 ## Setup
@@ -68,4 +73,6 @@ pip install -r requirements.txt
 - Parkhi et al., *Cats and Dogs*, 2012 (Oxford-IIIT Pet)
 - Cheng et al., *Boundary IoU: Improving Object-Centric Image Segmentation Evaluation*, 2021
 - Rother et al., *GrabCut: Interactive Foreground Extraction using Iterated Graph Cuts*, 2004
+- Krähenbühl and Koltun, *Efficient Inference in Fully Connected CRFs with Gaussian Edge Potentials*, 2011
+- Teichmann and Cipolla, *Convolutional CRFs for Semantic Segmentation*, 2018
 - [segmentation_models_pytorch](https://github.com/qubvel-org/segmentation_models.pytorch)
