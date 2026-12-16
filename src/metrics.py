@@ -2,6 +2,7 @@ import torch
 import torch.nn.functional as F
 
 BACKGROUND = 1  # class index of background in the trimap (0 = pet, 2 = boundary)
+BOUNDARY = 2
 
 
 def confusion_matrix(pred, mask, num_classes=3):
@@ -53,8 +54,13 @@ def binary_scores(pred, mask, width=3, eps=1e-6):
     Boundary IoU (Cheng et al., 2021) compares only the bands of `width`
     pixels inside the edges of the predicted and the true pet masks.
     Pixels on the image border do not count as edges.
+
+    fg_iou_core skips the pixels that the ground truth marks as boundary. A method
+    without a boundary class (GrabCut) has to call them pet or background, and
+    fg_iou counts every "background" there as an error, even on the true outline.
     """
     p, g = foreground(pred), foreground(mask)
+    core = mask != BOUNDARY
     pb, gb = inner_band(p, width), inner_band(g, width)
 
     def iou(a, b):
@@ -62,7 +68,11 @@ def binary_scores(pred, mask, width=3, eps=1e-6):
         union = (a | b).sum(dim=(1, 2)).float()
         return (inter + eps) / (union + eps)
 
-    return {"fg_iou": iou(p, g), "boundary_iou": iou(pb, gb)}
+    return {
+        "fg_iou": iou(p, g),
+        "fg_iou_core": iou(p & core, g & core),
+        "boundary_iou": iou(pb, gb),
+    }
 
 
 if __name__ == "__main__":
@@ -85,3 +95,13 @@ if __name__ == "__main__":
     scores = binary_scores(shifted, true, width=3)
     print("fg IoU:", round(scores["fg_iou"].item(), 3))              # high, the masks overlap a lot
     print("boundary IoU:", round(scores["boundary_iou"].item(), 3))  # much lower
+
+    # a perfect outline drawn in the middle of a 4 px wide boundary band, without a boundary class
+    trimap = torch.ones(1, 64, 64, dtype=torch.long)
+    trimap[:, 14:50, 14:50] = 2
+    trimap[:, 18:46, 18:46] = 0
+    outline = torch.ones(1, 64, 64, dtype=torch.long)
+    outline[:, 16:48, 16:48] = 0
+    scores = binary_scores(outline, trimap)
+    print("outline fg IoU:", round(scores["fg_iou"].item(), 3))            # punished for the band
+    print("outline fg IoU core:", round(scores["fg_iou_core"].item(), 3))  # 1.0
