@@ -16,23 +16,28 @@ def predict(model, image, tta=False):
 
 
 @torch.no_grad()
-def test_model(model, loader, device, tta=False, band_width=3):
+def test_model(model, loader, device, tta=False, band_width=3, post=None):
     """Runs the model once over the loader and returns every metric we report.
 
     Returns a dict with the 3-class metrics (from one confusion matrix over all
     pixels), mean foreground IoU and boundary IoU, and per-image scores that we
-    use to pick good and bad examples.
+    use to pick good and bad examples. post(probs, image) can refine the
+    probabilities before the argmax, for example with the CRF in crf.py.
     """
     model.eval()
     cm = torch.zeros(3, 3, dtype=torch.long)
-    fg_iou, boundary_iou, preds = [], [], []
+    fg_iou, fg_iou_core, boundary_iou, preds = [], [], [], []
 
     for image, mask in loader:
         image = image.to(device)
-        pred = predict(model, image, tta).argmax(dim=1).cpu()
+        probs = predict(model, image, tta)
+        if post is not None:
+            probs = post(probs, image)
+        pred = probs.argmax(dim=1).cpu()
         cm += confusion_matrix(pred, mask)
         scores = binary_scores(pred, mask, width=band_width)
         fg_iou.append(scores["fg_iou"])
+        fg_iou_core.append(scores["fg_iou_core"])
         boundary_iou.append(scores["boundary_iou"])
         preds.append(pred.to(torch.uint8))  # 3669 x 256 x 256 bytes, about 240 MB
 
@@ -40,6 +45,7 @@ def test_model(model, loader, device, tta=False, band_width=3):
     results["per_image_fg_iou"] = torch.cat(fg_iou)
     results["per_image_boundary_iou"] = torch.cat(boundary_iou)
     results["fg_iou"] = results["per_image_fg_iou"].mean()
+    results["fg_iou_core"] = torch.cat(fg_iou_core).mean()
     results["boundary_iou"] = results["per_image_boundary_iou"].mean()
     results["preds"] = torch.cat(preds)
     return results
@@ -78,6 +84,7 @@ def summary_row(name, results):
         "dice": results["dice"].item(),
         "accuracy": results["accuracy"].item(),
         "fg_iou": results["fg_iou"].item(),
+        "fg_iou_core": results["fg_iou_core"].item(),
         "boundary_iou": results["boundary_iou"].item(),
     }
 
