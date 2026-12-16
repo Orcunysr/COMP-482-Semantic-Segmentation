@@ -8,3 +8,4 @@ data/
 checkpoints/
 *.pt
 *.pth
+report/*.zip

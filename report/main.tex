@@ -1,0 +1,257 @@
+\documentclass[conference]{IEEEtran}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{amsmath,graphicx,booktabs,xcolor,url}
+\graphicspath{{figures/}}
+% Kirmizi notlar yazarken cevaplanacak sorular. Teslimden once hepsi silinecek.
+\newcommand{\todo}[1]{\par\noindent{\small\color{red}[TODO: #1]}\par}
+
+\begin{document}
+
+\title{Semantic Segmentation on Oxford-IIIT Pet}
+\author{\IEEEauthorblockN{\color{red}TODO: isimler ve öğrenci numaraları}
+\IEEEauthorblockA{COMP482 Computer Vision, MEF University}}
+\maketitle
+
+\begin{abstract}
+\todo{EN SON yazın, 5--6 cümle: problem, veri, karşılaştırdığınız modeller, en önemli 2 sayı, hipotezin sonucu.}
+\end{abstract}
+
+\section{Introduction}
+\todo{Semantic segmentation nedir, nerede kullanılır? Nesne kenarları neden zor? Araştırma sorunuz ne? Son paragraf: bu raporda neler yaptınız (3--4 madde).}
+
+\section{Related Work}
+\todo{Her makaleyi kendiniz okuyup (en az özet ve yöntem) 2--3 cümleyle anlatın: ne öneriyor, sizin projeyle ilgisi ne?}
+\todo{Konular: U-Net~\cite{unet}, DeepLabV3~\cite{deeplab}, ResNet~\cite{resnet}, Boundary IoU~\cite{biou}, GrabCut~\cite{grabcut}, CRF~\cite{densecrf,convcrf}.}
+
+\section{Data}
+\todo{Oxford-IIIT Pet~\cite{pets} veri setini anlatın. Sayılar: 3128 train, 552 validation, 3669 test görüntüsü; split seed 42. Sınıflar (train pikselleri): pet \%29.9, background \%58.6, boundary \%11.4. Ön işleme: 256x256, maske nearest (neden?), ImageNet normalizasyonu, train'de yatay çevirme ve parlaklık (0.8--1.2).}
+\todo{Etiket sorunları: 7 test maskesi boş, en az 2 maske ters (\#2302, \#2308). Bunlar testten çıkarılmadı; skorlara etkisi ne olabilir?}
+
+\section{Method}
+\subsection{U-Net from scratch}
+\todo{Kendi cümlelerinizle: encoder ne yapar, decoder ne yapar, skip neyi taşır? Bizim ağ: 3 encoder seviyesi (64, 128, 256 kanal), 512 kanallı bottleneck, her blokta iki 3x3 conv + BatchNorm + ReLU, ConvTranspose ile büyütme, 1x1 conv ile 3 sınıf. Skip'siz model neden daha az parametreli?}
+\begin{figure}[t]
+\centering
+\fbox{\parbox[c][4cm][c]{0.9\columnwidth}{\centering\color{red}TODO: kendi çizdiğiniz U-Net şeması}}
+\caption{\color{red}TODO}
+\label{fig:unet}
+\end{figure}
+
+\subsection{Compared models}
+\todo{ResNet-34 encoder'lı U-Net (pretrained ve rastgele başlangıçlı; hazır kütüphane: segmentation\_models\_pytorch~\cite{smp}) ve DeepLabV3-ResNet50 (torchvision; yalnızca backbone pretrained). Her karşılaştırma hangi soruya cevap veriyor?}
+
+\subsection{Loss functions}
+\todo{Dice loss'u ve neden kullandığınızı (sınıf dengesizliği) anlatın. Formül aşağıda, sembolleri açıklayın.}
+\begin{equation}
+L_{\text{Dice}} = 1 - \frac{1}{3}\sum_{c=1}^{3}
+\frac{2\sum_i p_{ic}\, g_{ic} + \epsilon}{\sum_i p_{ic} + \sum_i g_{ic} + \epsilon}
+\end{equation}
+\todo{CE + Dice = ikisinin toplamı. Sınır ağırlıklı loss: kenarın 3 pikseli içindeki piksellerin CE'si 5 kat sayılıyor.}
+
+\subsection{Our hypothesis}
+\todo{Hipotezinizi ve nedenini yazın. Hangi sonuç onu destekler, hangisi çürütürdü?}
+
+\subsection{Classical baseline and extension}
+\todo{GrabCut (kenarlardan \%5 boşluklu dikdörtgen, 5 iterasyon), flip TTA ve CRF: her biri ne yapıyor? CRF ayarları validation'da seçildi: weight 1, sigma\_rgb 0.2.}
+
+\section{Experimental Setup}
+\todo{Adam, lr 0.001, batch 16, 20 epoch, mixed precision, en iyi val mIoU'lu checkpoint. Hepsi aynı bütçe. İki ana modelde 3 seed. GPU: Colab Tesla T4. Test seti ne zaman ve kaç kez kullanıldı?}
+\todo{Metrikler: mIoU, Dice, accuracy, boundary IoU (3 piksel bant), fg\_iou\_core. Her biri neyi ölçüyor?}
+\todo{Pipeline kontrolü: 4 görüntüyü ezberletme (loss 0.110, mIoU 0.819) ve augmentation görselleri.}
+
+\section{Results}
+\begin{table*}[t]
+\centering
+\caption{Test results (3669 images). Mean $\pm$ std over 3 seeds where given, otherwise one run.}
+\label{tab:main}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{llcccccc}
+\toprule
+Model & Loss & mIoU & IoU (boundary class) & Dice & Accuracy & fg IoU (core) & Boundary IoU \\
+\midrule
+DeepLabV3 & CE+Dice & 0.814 & 0.619 & 0.890 & 0.935 & 0.933 & 0.316 \\
+U-Net, ResNet-34 pretrained & CE+Dice & 0.788 $\pm$ 0.002 & 0.582 $\pm$ 0.005 & 0.873 $\pm$ 0.002 & 0.923 $\pm$ 0.001 & 0.916 $\pm$ 0.002 & 0.302 $\pm$ 0.003 \\
+U-Net, ResNet-34 random & CE+Dice & 0.741 & 0.517 & 0.841 & 0.900 & 0.876 & 0.259 \\
+U-Net (scratch) & CE+Dice & 0.721 $\pm$ 0.008 & 0.507 $\pm$ 0.017 & 0.828 $\pm$ 0.006 & 0.886 $\pm$ 0.004 & 0.838 $\pm$ 0.008 & 0.225 $\pm$ 0.007 \\
+U-Net without skips & CE+Dice & 0.705 & 0.481 & 0.816 & 0.879 & 0.837 & 0.203 \\
+\midrule
+U-Net (scratch) & CE & 0.712 & 0.492 & 0.821 & 0.882 & 0.841 & 0.216 \\
+U-Net (scratch) & Dice & 0.725 & 0.518 & 0.831 & 0.887 & 0.832 & 0.232 \\
+\midrule
+U-Net (scratch) & boundary CE+Dice & 0.729 $\pm$ 0.004 & 0.522 $\pm$ 0.001 & 0.834 $\pm$ 0.002 & 0.890 $\pm$ 0.002 & 0.838 $\pm$ 0.008 & 0.237 $\pm$ 0.002 \\
+U-Net, ResNet-34 pretrained & boundary CE+Dice & 0.788 $\pm$ 0.005 & 0.580 $\pm$ 0.009 & 0.873 $\pm$ 0.003 & 0.924 $\pm$ 0.002 & 0.920 $\pm$ 0.002 & 0.301 $\pm$ 0.010 \\
+\bottomrule
+\end{tabular}}
+\end{table*}
+
+\subsection{Architecture, pretraining and skip connections}
+\todo{Tablo~\ref{tab:main}: hangi model en iyi, fark ne kadar? Pretraining tek başına ne kazandırıyor (aynı ağ: random ve pretrained)? Skip'ler mIoU'yu mu, kenarları mı daha çok etkiliyor? Tek seed'li satırlarda ne kadar emin olabilirsiniz?}
+
+\subsection{Loss functions and class imbalance}
+\todo{CE, Dice, CE+Dice, hepsi seed 0: mIoU 0.712, 0.725, 0.730. CE+Dice'ın seed'ler arası farkı 0.716--0.730. Buna göre ne söyleyebilirsiniz, ne söyleyemezsiniz? Boundary sınıfına bakın: dengesizlik etkisi görünüyor mu?}
+
+\subsection{Boundary quality}
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.85\columnwidth]{boundary_vs_width.png}
+\caption{Boundary IoU for different band widths (seed 0 of each model).}
+\label{fig:width}
+\end{figure}
+\todo{Şekil~\ref{fig:width}: bant daraldıkça ne oluyor, modellerin sırası değişiyor mu?}
+
+\subsection{Learning curves}
+\begin{figure*}[t]
+\centering
+\includegraphics[width=0.32\textwidth]{curves_main.png}\hfill
+\includegraphics[width=0.32\textwidth]{curves_ablations.png}\hfill
+\includegraphics[width=0.32\textwidth]{curves_boundary_loss.png}
+\caption{Learning curves of all runs. Training mIoU was not logged for the first run of the pretrained U-Net (seed 0).}
+\label{fig:curves}
+\end{figure*}
+\todo{Şekil~\ref{fig:curves}: hangi modeller ezberliyor (train ve val arası açılıyor), hangisi 20 epoch'ta hâlâ gelişiyor?}
+
+\subsection{Complexity}
+\begin{table}[t]
+\centering
+\caption{Model size, training time (20 epochs) and inference time at batch size 1 on a Tesla T4.}
+\label{tab:complexity}
+\begin{tabular}{lccc}
+\toprule
+Model & Params (M) & Train (min) & Infer. (ms) \\
+\midrule
+U-Net (scratch) & 7.70 & 26.78 & 7.79 \\
+U-Net without skips & 6.93 & 22.17 & 6.63 \\
+U-Net, ResNet-34 pretrained & 24.44 & 15.50 & 8.60 \\
+U-Net, ResNet-34 random & 24.44 & 15.83 & 9.19 \\
+DeepLabV3 & 39.63 & 23.69 & 9.60 \\
+\bottomrule
+\end{tabular}
+\end{table}
+\todo{Tablo~\ref{tab:complexity}: bizim U-Net en az parametreli modellerden, ama eğitimi en uzun süren. Neden? (İpucu: ilk katmanlar hangi çözünürlükte çalışıyor?)}
+
+\subsection{Classical baseline}
+\begin{table}[t]
+\centering
+\caption{GrabCut and the networks (seed 0) on binary metrics. GrabCut took 791 ms per image on the CPU.}
+\label{tab:grabcut}
+\begin{tabular}{lccc}
+\toprule
+Method & fg IoU & fg IoU (core) & Boundary IoU \\
+\midrule
+GrabCut & 0.601 & 0.680 & 0.032 \\
+U-Net (scratch) & 0.835 & 0.834 & 0.233 \\
+U-Net without skips & 0.810 & 0.837 & 0.203 \\
+U-Net, ResNet-34 pretrained & 0.893 & 0.918 & 0.299 \\
+DeepLabV3 & 0.912 & 0.933 & 0.316 \\
+\bottomrule
+\end{tabular}
+\end{table}
+\todo{Tablo~\ref{tab:grabcut}: GrabCut neden geride? fg IoU (core) neden daha adil bir karşılaştırma?}
+
+\subsection{Extension: TTA and CRF}
+\begin{table}[t]
+\centering
+\caption{Extension results on the test set, 3 seeds.}
+\label{tab:ext}
+\begin{tabular}{llcc}
+\toprule
+Model & Variant & mIoU & Boundary IoU \\
+\midrule
+U-Net (scratch) & plain & 0.721 $\pm$ 0.008 & 0.225 $\pm$ 0.007 \\
+ & flip TTA & 0.728 $\pm$ 0.008 & 0.232 $\pm$ 0.008 \\
+ & CRF & 0.722 $\pm$ 0.008 & 0.228 $\pm$ 0.009 \\
+ & TTA + CRF & 0.729 $\pm$ 0.009 & 0.235 $\pm$ 0.010 \\
+\midrule
+ResNet-34 U-Net & plain & 0.788 $\pm$ 0.002 & 0.302 $\pm$ 0.003 \\
+(pretrained) & flip TTA & 0.795 $\pm$ 0.003 & 0.307 $\pm$ 0.003 \\
+ & CRF & 0.788 $\pm$ 0.002 & 0.300 $\pm$ 0.003 \\
+ & TTA + CRF & 0.795 $\pm$ 0.003 & 0.305 $\pm$ 0.004 \\
+\bottomrule
+\end{tabular}
+\end{table}
+\todo{Tablo~\ref{tab:ext}: TTA ne kazandırdı, bedeli ne? CRF neden neredeyse hiç katkı yapmamış olabilir?}
+
+\subsection{Our hypothesis}
+\begin{table}[t]
+\centering
+\caption{Gain in test boundary IoU from the boundary-weighted loss, paired by seed.}
+\label{tab:hyp}
+\resizebox{\columnwidth}{!}{%
+\begin{tabular}{lcccc}
+\toprule
+Model & Seed 0 & Seed 1 & Seed 2 & Mean $\pm$ std \\
+\midrule
+U-Net (scratch) & 0.0034 & 0.0125 & 0.0208 & 0.0122 $\pm$ 0.0087 \\
+ResNet-34 pretrained & 0.0051 & 0.0058 & $-$0.0124 & $-$0.0005 $\pm$ 0.0103 \\
+\midrule
+Difference & $-$0.0017 & 0.0067 & 0.0332 & 0.0127 \\
+\bottomrule
+\end{tabular}}
+\end{table}
+\todo{Tablo~\ref{tab:hyp}: farkın \%95 güven aralığı [-0.0325, 0.0580], yani 0'ı içeriyor. Hipotez desteklendi mi? Emin olmak için ne gerekirdi?}
+
+\section{Error Analysis}
+\begin{figure*}[t]
+\centering
+\includegraphics[width=0.75\textwidth]{best_cases.png}
+\caption{Best four test images for the U-Net from scratch, ranked by its own boundary IoU.}
+\label{fig:best}
+\end{figure*}
+\begin{figure*}[p]
+\centering
+\includegraphics[height=0.85\textheight]{failures.png}
+\caption{Failure cases of the U-Net from scratch, grouped by category, with the predictions of all models.}
+\label{fig:fail}
+\end{figure*}
+\begin{table}[t]
+\centering
+\caption{Boundary IoU of the U-Net (seed 0) for groups of test images, without the 7 images with an empty mask. Missed and extra pixels are relative to the pet area.}
+\label{tab:groups}
+\begin{tabular}{llcccc}
+\toprule
+Property & Group & Images & Score & Missed & Extra \\
+\midrule
+Species & cat & 1181 & 0.221 & 0.080 & 0.144 \\
+ & dog & 2481 & 0.240 & 0.075 & 0.136 \\
+Pet size & small & 1221 & 0.253 & 0.077 & 0.270 \\
+ & middle & 1220 & 0.245 & 0.075 & 0.101 \\
+ & large & 1221 & 0.204 & 0.078 & 0.043 \\
+Thin parts & few & 1221 & 0.211 & 0.079 & 0.062 \\
+ & middle & 1220 & 0.245 & 0.071 & 0.106 \\
+ & many & 1221 & 0.245 & 0.080 & 0.246 \\
+Touches border & no & 1302 & 0.260 & 0.070 & 0.211 \\
+ & yes & 2360 & 0.219 & 0.080 & 0.098 \\
+Several parts & no & 3446 & 0.236 & 0.076 & 0.133 \\
+ & yes & 216 & 0.195 & 0.084 & 0.220 \\
+\bottomrule
+\end{tabular}
+\end{table}
+\todo{Şekil~\ref{fig:fail}: her grup için hatayı ve olası nedenini yazın (benzer arka plan, kar, çok küçük hayvan, insan/eşya, aşırı yakın çekim, etiket hatası). Hangileri model hatası, hangisi metrik ya da etiket sorunu? Pretrained modeller hangilerini çözüyor?}
+\todo{Tablo~\ref{tab:groups}: hangi gruplar daha zor? İnce yapılar beklediğiniz gibi çıktı mı?}
+
+\section{Conclusion}
+\todo{Araştırma sorunuzun cevabı (3--4 cümle), sınırlamalar (tek seed'li modeller, 256x256, 20 epoch, etiket hataları), daha fazla zamanınız olsa ne yapardınız?}
+
+\section*{Contribution Statement}
+\todo{Kim ne yaptı? Herkes için 1--2 cümle.}
+
+\section*{AI-Use Statement}
+\todo{Hangi aracı ne için kullandınız, dürüst ve açık yazın. Yapay zekâ ile yazılan ya da değiştirilen kısımlar: dataset.py, models.py, losses.py'nin ilk hali, unet.py'deki use\_skip seçeneği, train.py iskeleti + mixed precision + devam etme özelliği, visualize.py'nin sadeleştirilmesi, notebook düzeltmeleri, kod kontrolü, bu raporun şablonu ile tabloları, hata örnekleri için aday listesi. Arkadaşların kendi kullandıklarını da ekleyin.}
+
+\section*{Model Weights}
+\todo{Drive'daki checkpoints klasörünün linki.}
+
+\begin{thebibliography}{1}
+\bibitem{unet} O. Ronneberger, P. Fischer, and T. Brox, ``U-Net: Convolutional networks for biomedical image segmentation,'' in \emph{MICCAI}, 2015.
+\bibitem{deeplab} L.-C. Chen, G. Papandreou, F. Schroff, and H. Adam, ``Rethinking atrous convolution for semantic image segmentation,'' \emph{arXiv:1706.05587}, 2017.
+\bibitem{resnet} K. He, X. Zhang, S. Ren, and J. Sun, ``Deep residual learning for image recognition,'' in \emph{CVPR}, 2016.
+\bibitem{pets} O. M. Parkhi, A. Vedaldi, A. Zisserman, and C. V. Jawahar, ``Cats and dogs,'' in \emph{CVPR}, 2012.
+\bibitem{biou} B. Cheng, R. Girshick, P. Doll\'ar, A. C. Berg, and A. Kirillov, ``Boundary IoU: Improving object-centric image segmentation evaluation,'' in \emph{CVPR}, 2021.
+\bibitem{grabcut} C. Rother, V. Kolmogorov, and A. Blake, ``GrabCut: Interactive foreground extraction using iterated graph cuts,'' \emph{ACM Trans. Graph.}, vol. 23, no. 3, 2004.
+\bibitem{densecrf} P. Kr\"ahenb\"uhl and V. Koltun, ``Efficient inference in fully connected CRFs with Gaussian edge potentials,'' in \emph{NeurIPS}, 2011.
+\bibitem{convcrf} M. T. T. Teichmann and R. Cipolla, ``Convolutional CRFs for semantic segmentation,'' \emph{arXiv:1805.04777}, 2018.
+\bibitem{smp} P. Iakubovskii, ``Segmentation Models PyTorch,'' GitHub, 2019. [Online]. Available: \url{https://github.com/qubvel-org/segmentation_models.pytorch}
+\end{thebibliography}
+
+\end{document}
